@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Local LLM POC - Conversational SQL</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .query-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .results-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .section-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #4a5568;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #2d3748;
+        }
+
+        .input-group input,
+        .input-group textarea,
+        .input-group select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+
+        .input-group input:focus,
+        .input-group textarea:focus,
+        .input-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .input-group textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: #718096;
+        }
+
+        .btn-success {
+            background: #48bb78;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .sql-display {
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .results-table th,
+        .results-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .results-table th {
+            background: #f7fafc;
+            font-weight: 600;
+            color: #4a5568;
+        }
+
+        .results-table tr:hover {
+            background: #f7fafc;
+        }
+
+        .metadata {
+            background: #f7fafc;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        .metadata-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .metadata-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .error {
+            background: #fed7d7;
+            color: #c53030;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            border-left: 4px solid #e53e3e;
+        }
+
+        .success {
+            background: #c6f6d5;
+            color: #2f855a;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            border-left: 4px solid #48bb78;
+        }
+
+        .sample-questions {
+            background: #f7fafc;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+
+        .sample-questions h4 {
+            margin-bottom: 10px;
+            color: #4a5568;
+        }
+
+        .sample-question {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+
+        .sample-question:hover {
+            background: #edf2f7;
+        }
+
+        .history-section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-top: 30px;
+        }
+
+        .history-item {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #f7fafc;
+        }
+
+        .history-item h4 {
+            color: #4a5568;
+            margin-bottom: 8px;
+        }
+
+        .history-item .timestamp {
+            color: #718096;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .history-item .sql {
+            background: white;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            margin: 8px 0;
+            word-break: break-all;
+        }
+
+        .history-item .metadata {
+            display: flex;
+            gap: 15px;
+            font-size: 12px;
+            color: #718096;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 BigQuery Local LLM POC</h1>
+            <p>Ask questions in natural language and get SQL results instantly using Local LLM</p>
+        </div>
+
+        <div class="main-content">
+            <div class="query-section">
+                <h2 class="section-title">💬 Ask Your Question</h2>
+                
+                <div class="input-group">
+                    <label for="userId">User ID (optional)</label>
+                    <input type="text" id="userId" placeholder="Enter your user ID" value="demo-user">
+                </div>
+
+                <div class="input-group">
+                    <label for="llmProvider">LLM Provider</label>
+                    <select id="llmProvider">
+                        <option value="gemini">Gemini (Google AI)</option>
+                        <option value="local">Local LLM</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label for="question">Natural Language Question</label>
+                    <textarea id="question" placeholder="e.g., Show me sales in the North East region last quarter"></textarea>
+                </div>
+
+                <button class="btn" onclick="askQuestion()">Ask Question</button>
+                <button class="btn btn-secondary" onclick="setupSampleData()">Setup Sample Data</button>
+                <button class="btn btn-secondary" onclick="loadSampleQuestions()">Load Sample Questions</button>
+
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>Processing your question...</p>
+                </div>
+
+                <div class="sample-questions" id="sampleQuestions" style="display: none;">
+                    <h4>Sample Questions (click to use):</h4>
+                    <div id="sampleQuestionsList"></div>
+                </div>
+            </div>
+
+            <div class="results-section">
+                <h2 class="section-title">📊 Results</h2>
+                <div id="results">
+                    <p style="color: #718096; text-align: center; margin-top: 50px;">
+                        Ask a question to see results here
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="history-section">
+            <h2 class="section-title">📋 Query History</h2>
+            <button class="btn btn-secondary" onclick="loadHistory()">Refresh History</button>
+            <div id="history"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentUserId = 'demo-user';
+
+        async function askQuestion() {
+            const question = document.getElementById('question').value.trim();
+            const userId = document.getElementById('userId').value.trim() || 'anonymous';
+            const llmProvider = document.getElementById('llmProvider').value;
+            
+            if (!question) {
+                alert('Please enter a question');
+                return;
+            }
+
+            currentUserId = userId;
+            
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            
+            loading.style.display = 'block';
+            results.innerHTML = '';
+
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        question: question,
+                        userId: userId,
+                        llmProvider: llmProvider
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayResults(data);
+                } else {
+                    displayError(data.error || 'An error occurred');
+                }
+            } catch (error) {
+                displayError('Network error: ' + error.message);
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        function displayResults(data) {
+            const results = document.getElementById('results');
+            
+            let html = `
+                <div class="success">
+                    <strong>✅ Query executed successfully!</strong>
+                    <br><small>Powered by: ${data.llmProvider || 'Unknown'}</small>
+                </div>
+                
+                <h3>Generated SQL:</h3>
+                <div class="sql-display">${data.sql}</div>
+                
+                <h3>Explanation:</h3>
+                <p>${data.explanation}</p>
+            `;
+
+            if (data.data && data.data.length > 0) {
+                html += `
+                    <h3>Results (${data.data.length} rows):</h3>
+                    <table class="results-table">
+                        <thead>
+                            <tr>
+                                ${Object.keys(data.data[0]).map(key => `<th>${key}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${data.data.map(row => `
+                                <tr>
+                                    ${Object.values(row).map(value => `<td>${value}</td>`).join('')}
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            } else {
+                html += '<p style="color: #718096;">No results returned</p>';
+            }
+
+            html += `
+                <div class="metadata">
+                    <div class="metadata-item">
+                        <span>Execution Time:</span>
+                        <span>${data.metadata.executionTime}ms</span>
+                    </div>
+                    <div class="metadata-item">
+                        <span>Cost:</span>
+                        <span>$${data.metadata.cost.toFixed(6)}</span>
+                    </div>
+                    <div class="metadata-item">
+                        <span>Query ID:</span>
+                        <span>${data.queryId}</span>
+                    </div>
+                </div>
+            `;
+
+            results.innerHTML = html;
+        }
+
+        function displayError(error) {
+            const results = document.getElementById('results');
+            results.innerHTML = `
+                <div class="error">
+                    <strong>❌ Error:</strong> ${error}
+                </div>
+            `;
+        }
+
+        async function setupSampleData() {
+            const loading = document.getElementById('loading');
+            loading.style.display = 'block';
+
+            try {
+                const response = await fetch('/api/setup', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    alert('Sample data setup completed successfully!');
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Network error: ' + error.message);
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        async function loadSampleQuestions() {
+            const sampleQuestions = [
+                "Show me all sales in the North East region",
+                "What are the top 3 products by total sales amount?",
+                "How many customers do we have in each region?",
+                "Show me sales from the last 30 days",
+                "Which customers have made purchases over $300?",
+                "What is the average sale amount by product?",
+                "Show me all premium customers from the West Coast",
+                "What are the total sales by region for this year?",
+                "Which products have the highest quantity sold?",
+                "Show me customers who registered in the last 6 months"
+            ];
+
+            const container = document.getElementById('sampleQuestions');
+            const list = document.getElementById('sampleQuestionsList');
+            
+            list.innerHTML = sampleQuestions.map(q => 
+                `<div class="sample-question" onclick="useSampleQuestion('${q}')">${q}</div>`
+            ).join('');
+            
+            container.style.display = 'block';
+        }
+
+        function useSampleQuestion(question) {
+            document.getElementById('question').value = question;
+            document.getElementById('sampleQuestions').style.display = 'none';
+        }
+
+        async function loadHistory() {
+            const history = document.getElementById('history');
+            history.innerHTML = '<p>Loading history...</p>';
+
+            try {
+                const response = await fetch(`/api/history?userId=${currentUserId}&limit=10`);
+                const data = await response.json();
+                
+                if (data.length === 0) {
+                    history.innerHTML = '<p style="color: #718096;">No query history found</p>';
+                    return;
+                }
+
+                history.innerHTML = data.map(item => `
+                    <div class="history-item">
+                        <h4>${item.question}</h4>
+                        <div class="timestamp">${new Date(item.timestamp).toLocaleString()}</div>
+                        ${item.sql ? `<div class="sql">${item.sql}</div>` : ''}
+                        <div class="metadata">
+                            <span>Time: ${item.execution_time_ms}ms</span>
+                            <span>Cost: $${item.cost_usd.toFixed(6)}</span>
+                            <span>Rows: ${item.row_count || 0}</span>
+                            <span>LLM: ${item.llm_provider || 'Unknown'}</span>
+                            <span>Status: ${item.success ? '✅ Success' : '❌ Failed'}</span>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                history.innerHTML = '<p style="color: #e53e3e;">Error loading history</p>';
+            }
+        }
+
+        // Load history on page load
+        window.onload = function() {
+            loadHistory();
+        };
+    </script>
+</body>
+</html>
