@@ -110,6 +110,17 @@ EXECUTE IMMEDIATE generated_sql; -- run inside Studio
 - Change Management
   - Promote a "golden queries" and semantic view library; training sessions for analysts.
 
+### Pricing and Licensing
+- Gemini in BigQuery (Studio)
+  - Core features (SQL/Python assist, Data Canvas, Data Prep): no additional cost across BigQuery compute options.
+  - Advanced features (Data Insights, Automated Metadata Generation): access via BigQuery Enterprise or Enterprise Plus edition quotas, or via a Gemini Code Assist subscription.
+  - Reference: https://cloud.google.com/products/gemini/pricing
+- Gemini Code Assist (per-user licensing; unlocks insights quotas/features used alongside BigQuery)
+  - Individuals: no‑cost tier.
+  - Standard: $22.80/user/month (monthly) or $19/user/month (annual).
+  - Enterprise: $54/user/month (monthly) or $45/user/month (annual).
+  - Reference: https://codeassist.google/products/business?hl=en
+
 ### References
 - Gemini Code Assist (BigQuery data insights within Studio): [codeassist.google/products/business](https://codeassist.google/products/business?hl=en)
 - BigQuery Data QnA (NL→SQL): [cloud.google.com/data-qna/docs](https://cloud.google.com/data-qna/docs)
